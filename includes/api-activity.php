@@ -48,6 +48,48 @@ add_action('rest_api_init', function () {
             return is_user_logged_in();
         }
     ));
+
+    register_rest_route('bp-api/v1', '/activity/bookmarks', array(
+        'methods' => 'GET',
+        'callback' => 'bp_api_get_bookmarked_activities',
+        'permission_callback' => function () {
+            return is_user_logged_in();
+        },
+        'args' => array(
+            'page' => array(
+                'default' => 1,
+                'sanitize_callback' => 'absint',
+            ),
+            'per_page' => array(
+                'default' => 20,
+                'sanitize_callback' => 'absint',
+            ),
+        ),
+    ));
+
+    register_rest_route('bp-api/v1', '/activity/(?P<activity_id>\d+)/bookmark', array(
+        array(
+            'methods' => 'GET',
+            'callback' => 'bp_api_get_activity_bookmark_status',
+            'permission_callback' => function () {
+                return is_user_logged_in();
+            },
+        ),
+        array(
+            'methods' => 'POST',
+            'callback' => 'bp_api_add_activity_bookmark',
+            'permission_callback' => function () {
+                return is_user_logged_in();
+            },
+        ),
+        array(
+            'methods' => 'DELETE',
+            'callback' => 'bp_api_remove_activity_bookmark',
+            'permission_callback' => function () {
+                return is_user_logged_in();
+            },
+        ),
+    ));
 });
 
 function custom_bp_activity_add( $request ) {
@@ -253,6 +295,182 @@ function get_activity_comments(WP_REST_Request $request) {
 
     // Yorumları JSON formatında döndür
     return new WP_REST_Response(array('activity_id' => $activity_id, 'comments' => $comments_with_user_data), 200);
+}
+
+function bp_api_activity_exists($activity_id) {
+    $activity = bp_activity_get_specific(array(
+        'activity_ids' => array($activity_id),
+        'show_hidden' => true,
+    ));
+
+    return !empty($activity['activities'][0]);
+}
+
+function bp_api_user_bookmark_id($user_id, $activity_id) {
+    global $wpdb;
+
+    return $wpdb->get_var($wpdb->prepare(
+        "SELECT id FROM {$wpdb->prefix}youzify_bookmarks WHERE user_id = %d AND item_id = %d AND item_type = %s LIMIT 1",
+        $user_id,
+        $activity_id,
+        'activity'
+    ));
+}
+
+function bp_api_bookmark_response($activity_id, $bookmarked) {
+    return new WP_REST_Response(array(
+        'activity_id' => (int) $activity_id,
+        'bookmarked' => (bool) $bookmarked,
+    ), 200);
+}
+
+// Giriş yapan kullanıcının aktiviteyi yer imine ekleyip eklemediğini döner
+function bp_api_get_activity_bookmark_status(WP_REST_Request $request) {
+    $activity_id = (int) $request['activity_id'];
+
+    if (!bp_api_activity_exists($activity_id)) {
+        return new WP_Error('activity_not_found', 'Aktivite bulunamadı.', array('status' => 404));
+    }
+
+    $bookmarked = (bool) bp_api_user_bookmark_id(get_current_user_id(), $activity_id);
+
+    return bp_api_bookmark_response($activity_id, $bookmarked);
+}
+
+// Aktiviteyi yer imine ekler. Kayıt varsa yeniden eklemez.
+function bp_api_add_activity_bookmark(WP_REST_Request $request) {
+    global $wpdb;
+
+    $activity_id = (int) $request['activity_id'];
+    $user_id = get_current_user_id();
+
+    if (!bp_api_activity_exists($activity_id)) {
+        return new WP_Error('activity_not_found', 'Aktivite bulunamadı.', array('status' => 404));
+    }
+
+    if (bp_api_user_bookmark_id($user_id, $activity_id)) {
+        return bp_api_bookmark_response($activity_id, true);
+    }
+
+    $inserted = $wpdb->insert(
+        $wpdb->prefix . 'youzify_bookmarks',
+        array(
+            'user_id' => $user_id,
+            'collection_id' => 0,
+            'item_id' => $activity_id,
+            'item_type' => 'activity',
+            'time' => bp_core_current_time(),
+        ),
+        array('%d', '%d', '%d', '%s', '%s')
+    );
+
+    if (!$inserted) {
+        return new WP_Error('bookmark_add_failed', 'Yer imi eklenemedi.', array('status' => 500));
+    }
+
+    return bp_api_bookmark_response($activity_id, true);
+}
+
+// Yer imini kaldırır. Youzify kaydı siler, durum kolonu tutmaz.
+function bp_api_remove_activity_bookmark(WP_REST_Request $request) {
+    global $wpdb;
+
+    $activity_id = (int) $request['activity_id'];
+    $user_id = get_current_user_id();
+
+    if (!bp_api_activity_exists($activity_id)) {
+        return new WP_Error('activity_not_found', 'Aktivite bulunamadı.', array('status' => 404));
+    }
+
+    $deleted = $wpdb->delete(
+        $wpdb->prefix . 'youzify_bookmarks',
+        array(
+            'user_id' => $user_id,
+            'item_id' => $activity_id,
+            'item_type' => 'activity',
+        ),
+        array('%d', '%d', '%s')
+    );
+
+    if (false === $deleted) {
+        return new WP_Error('bookmark_remove_failed', 'Yer imi kaldırılamadı.', array('status' => 500));
+    }
+
+    return bp_api_bookmark_response($activity_id, false);
+}
+
+// Giriş yapan kullanıcının yer imine eklediği aktiviteleri BuddyPress biçiminde döner
+function bp_api_get_bookmarked_activities(WP_REST_Request $request) {
+    global $wpdb;
+
+    if (!class_exists('BP_REST_Activity_Endpoint')) {
+        return new WP_Error('buddypress_unavailable', 'BuddyPress aktivite yanıtı hazırlanamadı.', array('status' => 500));
+    }
+
+    $user_id = get_current_user_id();
+    $page = max(1, (int) $request->get_param('page'));
+    $per_page = (int) $request->get_param('per_page');
+    if ($per_page < 1) {
+        $per_page = 20;
+    }
+
+    $offset = ($page - 1) * $per_page;
+    $table = $wpdb->prefix . 'youzify_bookmarks';
+
+    $total = (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(id) FROM {$table} WHERE user_id = %d AND item_type = %s",
+        $user_id,
+        'activity'
+    ));
+
+    $activity_ids = array();
+    if ($total > 0) {
+        $activity_ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT item_id FROM {$table} WHERE user_id = %d AND item_type = %s ORDER BY time DESC LIMIT %d OFFSET %d",
+            $user_id,
+            'activity',
+            $per_page,
+            $offset
+        ));
+    }
+
+    $data = array();
+    if (!empty($activity_ids)) {
+        $activity_ids = array_map('intval', $activity_ids);
+        $fetched = bp_activity_get(array(
+            'in' => $activity_ids,
+            'per_page' => count($activity_ids),
+            'page' => 1,
+            'display_comments' => 'threaded',
+            'count_total' => false,
+        ));
+
+        $activities_by_id = array();
+        if (!empty($fetched['activities'])) {
+            foreach ($fetched['activities'] as $activity) {
+                $activities_by_id[(int) $activity->id] = $activity;
+            }
+        }
+
+        $controller = new BP_REST_Activity_Endpoint();
+        $prepare_request = new WP_REST_Request('GET', '/buddypress/v1/activity');
+        $prepare_request->set_param('context', 'view');
+
+        foreach ($activity_ids as $activity_id) {
+            if (empty($activities_by_id[$activity_id])) {
+                continue;
+            }
+
+            $prepared = $controller->prepare_item_for_response($activities_by_id[$activity_id], $prepare_request);
+            $data[] = $controller->prepare_response_for_collection($prepared);
+        }
+    }
+
+    $response = new WP_REST_Response($data, 200);
+    $response->header('X-WP-Total', $total);
+    $response->header('X-WP-TotalPages', $per_page > 0 ? (int) ceil($total / $per_page) : 0);
+
+    return $response;
 }
 
 
