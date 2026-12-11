@@ -208,50 +208,39 @@ function get_activity_favorites_count(WP_REST_Request $request) {
 
 // Favori eden kullanıcıların listesini dönen callback fonksiyonu
 function get_favorited_users( WP_REST_Request $request ) {
-    global $wpdb;
-
     $activity_id = intval( $request['activity_id'] );
 
     if ( ! $activity_id ) {
         return new WP_REST_Response( array( 'status' => 'invalid_activity_id' ), 400 );
     }
 
-    $needle = 'i:' . $activity_id . ';';
-
-    $rows = $wpdb->get_results(
-        $wpdb->prepare(
-            "SELECT user_id, meta_value
-             FROM {$wpdb->usermeta}
-             WHERE meta_key = %s
-             AND meta_value LIKE %s",
-            'bp_favorite_activities',
-            '%' . $wpdb->esc_like( $needle ) . '%'
-        )
-    );
+    // PHP serialize: tam sayı i:123; veya string s:3:"123";
+    $user_query = new WP_User_Query( array(
+        'meta_query' => array(
+            array(
+                'key'     => 'bp_favorite_activities',
+                'value'   => ':"' . $activity_id . '";|i:' . $activity_id . ';',
+                'compare' => 'REGEXP',
+            ),
+        ),
+        'fields' => array( 'ID', 'display_name', 'user_login' ),
+    ) );
 
     $favorited_users_data = array();
 
-    if ( ! empty( $rows ) ) {
-        foreach ( $rows as $row ) {
-            $favorites = maybe_unserialize( $row->meta_value );
+    foreach ( $user_query->get_results() as $user ) {
+        $favorites = get_user_meta( (int) $user->ID, 'bp_favorite_activities', true );
 
-            if ( ! is_array( $favorites ) || ! in_array( $activity_id, array_map( 'intval', $favorites ), true ) ) {
-                continue;
-            }
-
-            $user_info = get_userdata( (int) $row->user_id );
-
-            if ( ! $user_info ) {
-                continue;
-            }
-
-            $favorited_users_data[] = array(
-                'ID'           => $user_info->ID,
-                'username'     => $user_info->user_login,
-                'display_name' => $user_info->display_name,
-                'avatar_url'   => get_avatar_url( $user_info->ID ),
-            );
+        if ( ! is_array( $favorites ) || ! in_array( $activity_id, array_map( 'intval', $favorites ), true ) ) {
+            continue;
         }
+
+        $favorited_users_data[] = array(
+            'ID'           => (int) $user->ID,
+            'username'     => $user->user_login,
+            'display_name' => $user->display_name,
+            'avatar_url'   => get_avatar_url( $user->ID ),
+        );
     }
 
     return new WP_REST_Response(
@@ -498,5 +487,3 @@ function bp_api_get_bookmarked_activities(WP_REST_Request $request) {
 
     return $response;
 }
-
-
