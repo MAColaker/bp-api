@@ -207,34 +207,60 @@ function get_activity_favorites_count(WP_REST_Request $request) {
 }
 
 // Favori eden kullanıcıların listesini dönen callback fonksiyonu
-function get_favorited_users(WP_REST_Request $request) {
-    $activity_id = intval($request['activity_id']);
-    
-    if (!$activity_id) {
-        return new WP_REST_Response(array('status' => 'invalid_activity_id'), 400);
+function get_favorited_users( WP_REST_Request $request ) {
+    global $wpdb;
+
+    $activity_id = intval( $request['activity_id'] );
+
+    if ( ! $activity_id ) {
+        return new WP_REST_Response( array( 'status' => 'invalid_activity_id' ), 400 );
     }
 
-    // Favori eden kullanıcıların listesini al (örnek meta key: 'favorited_users')
-    $favorited_users = bp_activity_get_meta($activity_id, 'favorited_users', true);
+    $needle = 'i:' . $activity_id . ';';
+
+    $rows = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT user_id, meta_value
+             FROM {$wpdb->usermeta}
+             WHERE meta_key = %s
+             AND meta_value LIKE %s",
+            'bp_favorite_activities',
+            '%' . $wpdb->esc_like( $needle ) . '%'
+        )
+    );
 
     $favorited_users_data = array();
-    // Favorited_users meta veri boş değilse user bilgilerini doldur
-    if ($favorited_users) {
-        foreach ($favorited_users as $user_id) {
-            $user_info = get_userdata($user_id);
-            if ($user_info) {
-                $favorited_users_data[] = array(
-                    'ID' => $user_info->ID,
-                    'username' => $user_info->user_login,
-                    'display_name' => $user_info->display_name,
-                    'avatar_url' => get_avatar_url($user_id),
-                );
+
+    if ( ! empty( $rows ) ) {
+        foreach ( $rows as $row ) {
+            $favorites = maybe_unserialize( $row->meta_value );
+
+            if ( ! is_array( $favorites ) || ! in_array( $activity_id, array_map( 'intval', $favorites ), true ) ) {
+                continue;
             }
+
+            $user_info = get_userdata( (int) $row->user_id );
+
+            if ( ! $user_info ) {
+                continue;
+            }
+
+            $favorited_users_data[] = array(
+                'ID'           => $user_info->ID,
+                'username'     => $user_info->user_login,
+                'display_name' => $user_info->display_name,
+                'avatar_url'   => get_avatar_url( $user_info->ID ),
+            );
         }
     }
 
-    // Kullanıcıların ID'lerini içeren bir dizi döndür
-    return new WP_REST_Response(array('activity_id' => $activity_id, 'favorited_users' => $favorited_users_data), 200);
+    return new WP_REST_Response(
+        array(
+            'activity_id'     => $activity_id,
+            'favorited_users' => $favorited_users_data,
+        ),
+        200
+    );
 }
 
 // Aktiviteye yapılan yorum sayısını dönen callback fonksiyonu
