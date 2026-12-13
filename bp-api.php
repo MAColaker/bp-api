@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BuddyPress API
  * Description: Daha fazla özellik barındıran servis eklentisi.
- * Version: 1.0
+ * Version: 1.01
  * Author: Muhammed Ali Çolaker
  */
 

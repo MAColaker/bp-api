@@ -22,7 +22,7 @@ function custom_file_upload(WP_REST_Request $request) {
     $file = $_FILES['file'];
     
     // Dosya boyutunu kontrol et (örneğin 10 MB sınırı)
-    $max_size = 1024 * 1024 * 1024; // 10 MB
+    $max_size = 1024 * 1024 * 1024; // 1 GB
     if ($file['size'] > $max_size) {
         return new WP_REST_Response(['message' => 'Dosya çok büyük!'], 413);
     }
@@ -30,29 +30,48 @@ function custom_file_upload(WP_REST_Request $request) {
     // Dosya adını temizle
     $file_name = sanitize_file_name($file['name']);
 
-    // MIME türlerini kontrol et
-    $allowed_mime_types = [
-        'image/jpeg',
-        'image/png',
-        'image/gif',
-        'video/mp4',
-        'audio/mpeg'
+    // İzin verilen uzantıları, finfo tarafından raporlanabilecek MIME türleriyle eşleştir.
+    $allowed_file_types = [
+        'jpg'  => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'png'  => ['image/png'],
+        'gif'  => ['image/gif'],
+        'webp' => ['image/webp'],
+        'bmp'  => ['image/bmp', 'image/x-ms-bmp'],
+        'tif'  => ['image/tiff'],
+        'tiff' => ['image/tiff'],
+        'avif' => ['image/avif'],
+        'mp3'  => ['audio/mpeg', 'audio/mp3'],
+        'wav'  => ['audio/wav', 'audio/x-wav', 'audio/vnd.wave'],
+        'ogg'  => ['audio/ogg', 'application/ogg'],
+        'oga'  => ['audio/ogg', 'application/ogg'],
+        'm4a'  => ['audio/mp4', 'audio/x-m4a'],
+        'aac'  => ['audio/aac', 'audio/x-aac'],
+        'flac' => ['audio/flac', 'audio/x-flac'],
+        'wma'  => ['audio/x-ms-wma'],
+        'mp4'  => ['video/mp4'],
+        'm4v'  => ['video/x-m4v', 'video/mp4'],
+        'mov'  => ['video/quicktime'],
+        'webm' => ['video/webm'],
+        'avi'  => ['video/x-msvideo', 'video/avi'],
+        'mkv'  => ['video/x-matroska'],
+        'mpg'  => ['video/mpeg'],
+        'mpeg' => ['video/mpeg'],
+        '3gp'  => ['video/3gpp'],
+        'ogv'  => ['video/ogg', 'application/ogg'],
     ];
 
     // PHP tarafından tespit edilen MIME türünü al
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $real_mime_type = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $real_mime_type = $finfo->file($file['tmp_name']);
 
     // Hem PHP tarafından bildirilen hem de gerçekteki MIME türünü kontrol et
-    if (!in_array($real_mime_type, $allowed_mime_types)) {
-        return new WP_REST_Response(['message' => 'Bu dosya türüne izin verilmiyor!'], 403);
-    }
-
-    // Dosya uzantısını kontrol et
+    // Dosya uzantısının tespit edilen MIME türüyle eşleştiğini kontrol et.
     $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-    $allowed_extensions = ['jpg', 'jpeg', 'png', 'gif', 'mp4', 'mp3'];
-    if (!in_array($file_ext, $allowed_extensions)) {
+    if (
+        !isset($allowed_file_types[$file_ext]) ||
+        !in_array($real_mime_type, $allowed_file_types[$file_ext], true)
+    ) {
         return new WP_REST_Response(['message' => 'Bu dosya uzantısına izin verilmiyor!'], 403);
     }
 
@@ -83,7 +102,7 @@ function custom_file_upload(WP_REST_Request $request) {
         'post_title'   => $file_name,
         'post_status'  => 'inherit',
         'post_type'    => 'attachment',
-        'post_mime_type' => $file['type'],
+        'post_mime_type' => $real_mime_type,
         'guid'         => $file_url
     ];
 
