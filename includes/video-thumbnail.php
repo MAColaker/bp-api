@@ -271,13 +271,18 @@ function bp_api_save_video_thumbnail_attachment( $video_id, $jpeg_path ) {
         return 0;
     }
 
+    $author_id = (int) get_post_field( 'post_author', $video_id );
+    if ( ! $author_id ) {
+        $author_id = get_current_user_id();
+    }
+
     $attachment_id = wp_insert_attachment(
         array(
             'post_title'     => $filename,
             'post_status'    => 'inherit',
             'post_mime_type' => 'image/jpeg',
             'post_parent'    => $video_id,
-            'post_author'    => get_current_user_id(),
+            'post_author'    => $author_id,
         ),
         $dest_path,
         $video_id
