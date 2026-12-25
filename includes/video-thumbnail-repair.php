@@ -65,7 +65,7 @@ function bp_api_get_video_activities_needing_repair( $limit = 20, $activity_id =
         return bp_api_activity_video_needs_thumbnail_repair( $activity_id ) ? array( $activity_id ) : array();
     }
 
-    $activity_ids = $wpdb->get_col( "SELECT id FROM {$table} WHERE type = 'activity_video' ORDER BY id ASC" );
+    $activity_ids = $wpdb->get_col( "SELECT id FROM {$table} WHERE type = 'activity_video' ORDER BY id DESC" );
     $needed       = array();
     $failures     = bp_api_get_video_thumbnail_repair_failures();
 
