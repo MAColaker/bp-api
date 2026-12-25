@@ -124,12 +124,21 @@ function custom_bp_activity_add( $request ) {
     }
 
     // 2. Aktiviteye dosya bilgisi ekleme (bp_activity_add_meta kullanarak)
-    bp_activity_add_meta( $activity_id, 'youzify_attachments', array( $media_id => 1 ) );
+    $attachment_meta = array( $media_id => 1 );
+    $media_data      = 0;
+
+    if ( $media_type == 'video' ) {
+        $video_data      = bp_api_get_video_attachment_meta( $media_id );
+        $attachment_meta = array( $media_id => $video_data );
+        $media_data      = serialize( $video_data );
+    }
+
+    bp_activity_add_meta( $activity_id, 'youzify_attachments', $attachment_meta );
 
     // 3. Yüklenen dosya bilgilerini wp_youzify_media tablosuna ekleme
     global $wpdb;
     $table_name = $wpdb->prefix . 'youzify_media'; // Tablo adı
-    $wpdb->insert( $table_name, array(
+    $insert_data = array(
         'user_id'   => $user_id,
         'media_id'  => $media_id,
         'item_id'   => $activity_id, // Aktivitenin ID'si
@@ -138,7 +147,10 @@ function custom_bp_activity_add( $request ) {
         'source'    => $activity,
         'time'      => new DateTime(),
         'privacy'   => 'public',
-    ));
+        'data'      => $media_data,
+    );
+
+    $wpdb->insert( $table_name, $insert_data );
 
     if ( ! $wpdb->insert_id ) {
         return new WP_Error( 'media_add_failed', 'Medya bilgisi eklenemedi.', array( 'status' => 500 ) );

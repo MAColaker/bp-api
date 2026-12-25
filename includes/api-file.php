@@ -120,11 +120,21 @@ function custom_file_upload(WP_REST_Request $request) {
     update_post_meta($post_id, '_wp_attached_file', "bp-api/members/{$user_id}/{$year}/{$month}/" . basename($file_path));
     update_post_meta($post_id, '_bp_hidden_file', true);
 
-    return new WP_REST_Response([
+    $response = [
         'message' => 'Dosya başarıyla yüklendi!',
         'url'     => $file_url,
         'id'      => $post_id
-    ], 200);
+    ];
+
+    if ( strpos( $real_mime_type, 'video/' ) === 0 ) {
+        $thumbnail_id = bp_api_ensure_video_thumbnail( $post_id );
+        if ( $thumbnail_id ) {
+            $response['thumbnail_id']  = $thumbnail_id;
+            $response['thumbnail_url'] = wp_get_attachment_url( $thumbnail_id );
+        }
+    }
+
+    return new WP_REST_Response( $response, 200 );
 }
 
 // Ortam Kütüphanesi'nde _bp_hidden_file meta verisine göre filtrele
