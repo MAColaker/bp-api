@@ -23,6 +23,7 @@ require_once plugin_dir_path(__FILE__) . 'includes/db-functions.php';
 require_once plugin_dir_path(__FILE__) . 'includes/filters.php';
 
 require_once plugin_dir_path(__FILE__) . 'admin/report.php';
+require_once plugin_dir_path(__FILE__) . 'admin/video-thumbnail-repair.php';
 
 // Aktifleşme ve devre dışı bırakma kancaları
 register_activation_hook(__FILE__, 'bp_api_activate');

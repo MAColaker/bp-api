@@ -67,13 +67,20 @@ function bp_api_get_video_activities_needing_repair( $limit = 20, $activity_id =
 
     $activity_ids = $wpdb->get_col( "SELECT id FROM {$table} WHERE type = 'activity_video' ORDER BY id ASC" );
     $needed       = array();
+    $failures     = bp_api_get_video_thumbnail_repair_failures();
 
     foreach ( $activity_ids as $id ) {
-        if ( ! bp_api_activity_video_needs_thumbnail_repair( (int) $id ) ) {
+        $id = (int) $id;
+
+        if ( isset( $failures[ $id ] ) ) {
             continue;
         }
 
-        $needed[] = (int) $id;
+        if ( ! bp_api_activity_video_needs_thumbnail_repair( $id ) ) {
+            continue;
+        }
+
+        $needed[] = $id;
 
         if ( count( $needed ) >= $limit ) {
             break;
@@ -92,13 +99,111 @@ function bp_api_count_video_activities_needing_repair() {
     $activity_ids = $wpdb->get_col( 'SELECT id FROM ' . bp_api_get_activity_table_name() . " WHERE type = 'activity_video'" );
     $count        = 0;
 
+    $failures     = bp_api_get_video_thumbnail_repair_failures();
+
     foreach ( $activity_ids as $id ) {
-        if ( bp_api_activity_video_needs_thumbnail_repair( (int) $id ) ) {
+        $id = (int) $id;
+
+        if ( isset( $failures[ $id ] ) ) {
+            continue;
+        }
+
+        if ( bp_api_activity_video_needs_thumbnail_repair( $id ) ) {
             $count++;
         }
     }
 
     return $count;
+}
+
+/**
+ * Daha önce onarılamayan video aktivitelerini döner.
+ */
+function bp_api_get_video_thumbnail_repair_failures() {
+    $failures = get_option( 'bp_api_video_thumbnail_repair_failures', array() );
+
+    return is_array( $failures ) ? $failures : array();
+}
+
+/**
+ * Onarılamayan aktiviteyi sonraki turlarda atlamak için kaydeder.
+ */
+function bp_api_record_video_thumbnail_repair_failure( $activity_id, $message ) {
+    $failures                 = bp_api_get_video_thumbnail_repair_failures();
+    $failures[ (int) $activity_id ] = (string) $message;
+    update_option( 'bp_api_video_thumbnail_repair_failures', $failures, false );
+}
+
+/**
+ * Başarılı onarımdan sonra hata kaydını siler.
+ */
+function bp_api_clear_video_thumbnail_repair_failure( $activity_id ) {
+    $failures = bp_api_get_video_thumbnail_repair_failures();
+    $activity_id = (int) $activity_id;
+
+    if ( ! isset( $failures[ $activity_id ] ) ) {
+        return;
+    }
+
+    unset( $failures[ $activity_id ] );
+    update_option( 'bp_api_video_thumbnail_repair_failures', $failures, false );
+}
+
+/**
+ * Başarısız kayıt listesini temizler.
+ */
+function bp_api_clear_video_thumbnail_repair_failures() {
+    delete_option( 'bp_api_video_thumbnail_repair_failures' );
+}
+
+/**
+ * Eksik thumbnail kayıtlarını toplu onarır.
+ */
+function bp_api_repair_video_thumbnail_batch( $limit = 20, $dry_run = false ) {
+    $activity_ids = bp_api_get_video_activities_needing_repair( $limit );
+    $items        = array();
+    $repaired     = 0;
+    $failed       = 0;
+
+    foreach ( $activity_ids as $activity_id ) {
+        $result = bp_api_repair_activity_video_thumbnail( $activity_id, $dry_run );
+
+        if ( is_wp_error( $result ) ) {
+            $failed++;
+            $items[] = array(
+                'activity_id' => (int) $activity_id,
+                'status'      => 'failed',
+                'message'     => $result->get_error_message(),
+            );
+
+            if ( ! $dry_run ) {
+                bp_api_record_video_thumbnail_repair_failure( $activity_id, $result->get_error_message() );
+            }
+
+            continue;
+        }
+
+        $repaired++;
+        $items[] = array(
+            'activity_id'  => (int) $result['activity_id'],
+            'media_id'     => (int) $result['media_id'],
+            'thumbnail_id' => (int) $result['thumbnail_id'],
+            'status'       => $dry_run ? 'preview' : 'repaired',
+            'message'      => '',
+        );
+
+        if ( ! $dry_run ) {
+            bp_api_clear_video_thumbnail_repair_failure( $activity_id );
+        }
+    }
+
+    return array(
+        'repaired'  => $repaired,
+        'failed'    => $failed,
+        'items'     => $items,
+        'remaining' => bp_api_count_video_activities_needing_repair(),
+        'failures'  => count( bp_api_get_video_thumbnail_repair_failures() ),
+    );
 }
 
 /**
