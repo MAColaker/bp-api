@@ -264,7 +264,7 @@ function bp_api_save_video_thumbnail_attachment( $video_id, $jpeg_path ) {
         return 0;
     }
 
-    $filename  = wp_unique_filename( $directory, pathinfo( $video_path, PATHINFO_FILENAME ) . '-thumbnail.jpg' );
+    $filename  = wp_unique_filename( $directory, pathinfo( $video_path, PATHINFO_FILENAME ) . '.jpg' );
     $dest_path = trailingslashit( $directory ) . $filename;
 
     if ( ! copy( $jpeg_path, $dest_path ) ) {
