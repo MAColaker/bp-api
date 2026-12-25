@@ -55,10 +55,10 @@ function bp_api_handle_video_thumbnail_repair_request() {
             );
         } else {
             if ( function_exists( 'set_time_limit' ) ) {
-                set_time_limit( 300 );
+                set_time_limit( 900 );
             }
 
-            $batch  = bp_api_repair_video_thumbnail_batch( 20, false );
+            $batch  = bp_api_repair_video_thumbnail_batch( 100, false );
             $result = array(
                 'type'    => $batch['failed'] ? 'warning' : 'success',
                 'message' => sprintf(
@@ -87,7 +87,7 @@ function bp_api_render_video_thumbnail_repair_page() {
 
     $ffmpeg     = function_exists( 'bp_api_get_ffmpeg_binary' ) ? bp_api_get_ffmpeg_binary() : '';
     $remaining  = function_exists( 'bp_api_count_video_activities_needing_repair' ) ? bp_api_count_video_activities_needing_repair() : 0;
-    $preview    = function_exists( 'bp_api_get_video_activities_needing_repair' ) ? bp_api_get_video_activities_needing_repair( 20 ) : array();
+    $preview    = function_exists( 'bp_api_get_video_activities_needing_repair' ) ? bp_api_get_video_activities_needing_repair( 100 ) : array();
     $failures   = function_exists( 'bp_api_get_video_thumbnail_repair_failures' ) ? bp_api_get_video_thumbnail_repair_failures() : array();
     $result_key = 'bp_api_video_thumbnail_repair_result_' . get_current_user_id();
     $result     = get_transient( $result_key );
@@ -98,7 +98,7 @@ function bp_api_render_video_thumbnail_repair_page() {
 
     echo '<div class="wrap">';
     echo '<h1>Video Thumbnail Onar</h1>';
-    echo '<p>API ile yüklenmiş ve thumbnail kaydı eksik aktivite videolarını onarır. Her çalıştırmada en fazla 20 kayıt işlenir.</p>';
+    echo '<p>API ile yüklenmiş ve thumbnail kaydı eksik aktivite videolarını onarır. Her çalıştırmada en fazla 100 kayıt işlenir.</p>';
 
     if ( ! empty( $result['message'] ) ) {
         $class = 'notice notice-success';
@@ -157,7 +157,7 @@ function bp_api_render_video_thumbnail_repair_page() {
     echo '<form method="post" style="margin-top:16px;">';
     wp_nonce_field( 'bp_api_video_thumbnail_repair' );
     echo '<input type="hidden" name="bp_api_video_thumbnail_repair_action" value="repair">';
-    submit_button( '20 kaydı onar', 'primary', 'submit', false, $remaining > 0 && $ffmpeg ? array() : array( 'disabled' => 'disabled' ) );
+    submit_button( '100 kaydı onar', 'primary', 'submit', false, $remaining > 0 && $ffmpeg ? array() : array( 'disabled' => 'disabled' ) );
     echo '</form>';
 
     if ( ! empty( $failures ) ) {

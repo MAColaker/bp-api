@@ -53,7 +53,7 @@ function bp_api_activity_video_needs_thumbnail_repair( $activity_id ) {
 /**
  * Onarılması gereken video aktivitelerini döner.
  */
-function bp_api_get_video_activities_needing_repair( $limit = 20, $activity_id = 0 ) {
+function bp_api_get_video_activities_needing_repair( $limit = 100, $activity_id = 0 ) {
     global $wpdb;
 
     $limit       = max( 1, (int) $limit );
@@ -163,7 +163,7 @@ function bp_api_clear_video_thumbnail_repair_failures() {
 /**
  * Eksik thumbnail kayıtlarını toplu onarır.
  */
-function bp_api_repair_video_thumbnail_batch( $limit = 20, $dry_run = false ) {
+function bp_api_repair_video_thumbnail_batch( $limit = 100, $dry_run = false ) {
     $activity_ids = bp_api_get_video_activities_needing_repair( $limit );
     $items        = array();
     $repaired     = 0;

@@ -19,7 +19,7 @@ class BP_API_CLI_Command {
      * [--limit=<limit>]
      * : Bu çalıştırmada işlenecek en fazla kayıt sayısı.
      * ---
-     * default: 20
+     * default: 100
      * ---
      *
      * [--activity-id=<activity-id>]
@@ -30,7 +30,7 @@ class BP_API_CLI_Command {
      *
      * ## EXAMPLES
      *
-     *     wp bp-api repair-video-thumbnails --limit=20
+     *     wp bp-api repair-video-thumbnails --limit=100
      *     wp bp-api repair-video-thumbnails --activity-id=123 --dry-run
      *
      * @when after_wp_load
@@ -40,7 +40,7 @@ class BP_API_CLI_Command {
             WP_CLI::error( 'BuddyPress aktivite fonksiyonları yüklenemedi.' );
         }
 
-        $limit       = isset( $assoc_args['limit'] ) ? max( 1, (int) $assoc_args['limit'] ) : 20;
+        $limit       = isset( $assoc_args['limit'] ) ? max( 1, (int) $assoc_args['limit'] ) : 100;
         $activity_id = isset( $assoc_args['activity-id'] ) ? (int) $assoc_args['activity-id'] : 0;
         $dry_run     = ! empty( $assoc_args['dry-run'] );
 
