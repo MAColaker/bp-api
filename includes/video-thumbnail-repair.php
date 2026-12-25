@@ -43,7 +43,11 @@ function bp_api_activity_video_needs_thumbnail_repair( $activity_id ) {
         return false;
     }
 
-    return ! bp_api_video_attachment_has_thumbnail( $row_data );
+    if ( ! bp_api_video_attachment_has_thumbnail( $row_data ) ) {
+        return true;
+    }
+
+    return get_post_meta( $media_id, '_bp_hidden_file', true ) && ! bp_api_video_has_sidecar_jpeg( $media_id );
 }
 
 /**
@@ -234,6 +238,10 @@ function bp_api_repair_activity_video_thumbnail( $activity_id, $dry_run = false 
     $video_data = bp_api_get_video_attachment_meta( $media_id );
     if ( empty( $video_data['thumbnail'] ) ) {
         return new WP_Error( 'thumbnail_failed', 'Thumbnail üretilemedi.' );
+    }
+
+    if ( ! bp_api_ensure_video_sidecar_jpeg( $media_id, (int) $video_data['thumbnail'] ) ) {
+        return new WP_Error( 'sidecar_failed', 'Mobil uygulama için JPG dosyası oluşturulamadı.' );
     }
 
     bp_activity_update_meta( $activity_id, 'youzify_attachments', array( $media_id => $video_data ) );

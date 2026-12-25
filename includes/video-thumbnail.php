@@ -14,10 +14,16 @@ function bp_api_ensure_video_thumbnail( $video_id ) {
 
     $existing_id = (int) get_post_meta( $video_id, '_bp_api_video_thumbnail', true );
     if ( $existing_id && get_post( $existing_id ) ) {
+        bp_api_ensure_video_sidecar_jpeg( $video_id, $existing_id );
         return $existing_id;
     }
 
-    return bp_api_create_video_thumbnail( $video_id );
+    $thumbnail_id = bp_api_create_video_thumbnail( $video_id );
+    if ( $thumbnail_id ) {
+        bp_api_ensure_video_sidecar_jpeg( $video_id, $thumbnail_id );
+    }
+
+    return $thumbnail_id;
 }
 
 /**
@@ -264,7 +270,7 @@ function bp_api_save_video_thumbnail_attachment( $video_id, $jpeg_path ) {
         return 0;
     }
 
-    $filename  = wp_unique_filename( $directory, pathinfo( $video_path, PATHINFO_FILENAME ) . '-thumbnail.jpg' );
+    $filename  = wp_unique_filename( $directory, pathinfo( $video_path, PATHINFO_FILENAME ) . '.jpg' );
     $dest_path = trailingslashit( $directory ) . $filename;
 
     if ( ! copy( $jpeg_path, $dest_path ) ) {
@@ -320,6 +326,60 @@ function bp_api_video_thumbnail_sizes( $sizes ) {
     );
 
     return $sizes;
+}
+
+/**
+ * Mobil uygulamanın beklediği, video ile aynı adlı JPG dosyasının yolunu döner.
+ */
+function bp_api_get_video_sidecar_jpeg_path( $video_id ) {
+    $video_path = get_attached_file( $video_id );
+
+    if ( empty( $video_path ) ) {
+        return '';
+    }
+
+    return dirname( $video_path ) . '/' . pathinfo( $video_path, PATHINFO_FILENAME ) . '.jpg';
+}
+
+/**
+ * Video ile aynı klasörde {video}.jpg dosyası var mı.
+ */
+function bp_api_video_has_sidecar_jpeg( $video_id ) {
+    $sidecar_path = bp_api_get_video_sidecar_jpeg_path( $video_id );
+
+    return ! empty( $sidecar_path ) && file_exists( $sidecar_path );
+}
+
+/**
+ * Mevcut thumbnail görselini mobil uygulamanın okuduğu {video}.jpg adına kopyalar.
+ */
+function bp_api_ensure_video_sidecar_jpeg( $video_id, $thumbnail_id = 0 ) {
+    $video_id     = (int) $video_id;
+    $thumbnail_id = (int) $thumbnail_id;
+    $sidecar_path = bp_api_get_video_sidecar_jpeg_path( $video_id );
+
+    if ( empty( $sidecar_path ) ) {
+        return false;
+    }
+
+    if ( file_exists( $sidecar_path ) ) {
+        return true;
+    }
+
+    if ( ! $thumbnail_id ) {
+        $thumbnail_id = (int) get_post_meta( $video_id, '_bp_api_video_thumbnail', true );
+    }
+
+    $thumbnail_path = $thumbnail_id ? get_attached_file( $thumbnail_id ) : '';
+    if ( empty( $thumbnail_path ) || ! file_exists( $thumbnail_path ) ) {
+        return false;
+    }
+
+    if ( realpath( $thumbnail_path ) === realpath( $sidecar_path ) ) {
+        return true;
+    }
+
+    return (bool) copy( $thumbnail_path, $sidecar_path );
 }
 
 /**
